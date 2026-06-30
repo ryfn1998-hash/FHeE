@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FHeE T-OS 最高權限神權控制台</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+
+    <style>
+        :root { --bg: #060709; --panel: #12161f; --acc: #23a559; --cyan: #45f3ff; --text: #fff; --danger: #ff4d4d; --gold: #e2b43c; }
+        * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+        
+        header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #222; padding-bottom: 15px; margin-bottom: 20px; }
+        h1 { color: var(--cyan); margin: 0; font-weight: 900; font-size: 28px; }
+        h2 { color: var(--gold); font-size: 18px; margin-top: 0; border-bottom: 1px solid #333; padding-bottom: 8px; }
+        
+        /* 頂部即時數據列 */
+        .stats-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; }
+        .stat-card { background: var(--panel); border: 1px solid #222; padding: 15px; border-radius: 10px; text-align: center; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+        .stat-card div:first-child { font-size: 12px; color: #888; text-transform: uppercase; }
+        .stat-card div:last-child { font-size: 24px; font-weight: 900; color: var(--cyan); margin-top: 5px; }
+
+        .grid-main { display: grid; grid-template-columns: 1fr 1.2fr; gap: 20px; margin-bottom: 25px; }
+        @media(max-width: 1024px) { .grid-main { grid-template-columns: 1fr; } }
+        
+        .card { background: var(--panel); border: 1px solid #252d3a; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); height: fit-content; }
+        
+        label { display: block; margin: 10px 0 4px; font-size: 12px; color: #aaa; font-weight: bold; }
+        input, select, textarea { width: 100%; padding: 10px; background: #090c11; border: 1px solid #2d3748; border-radius: 6px; color: #fff; outline: none; font-size: 14px; }
+        input:focus, select:focus { border-color: var(--cyan); }
+        
+        button { width: 100%; margin-top: 12px; padding: 12px; background: var(--cyan); color: #000; font-weight: bold; border: none; border-radius: 6px; cursor: pointer; transition: 0.2s; font-size: 14px; }
+        button:hover { opacity: 0.9; box-shadow: 0 0 12px var(--cyan); }
+        .btn-danger { background: var(--danger); color: #fff; }
+        .btn-danger:hover { box-shadow: 0 0 12px var(--danger); }
+        
+        /* 使用者清單樣式 */
+        .user-list-box { background: #090c11; border: 1px solid #222; border-radius: 8px; max-height: 350px; overflow-y: auto; padding: 5px; }
+        .user-item { display: flex; align-items: center; justify-content: space-between; padding: 10px; border-bottom: 1px solid #1a202c; cursor: pointer; transition: 0.2s; border-radius: 6px; }
+        .user-item:hover { background: #131924; }
+        .user-info { display: flex; align-items: center; gap: 10px; }
+        .user-pfp { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: #222; border: 1px solid #222; }
+        .badge-offi { background: var(--acc); color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; margin-left: 5px; font-weight: bold; }
+        .badge-prem { background: var(--gold); color: #000; font-size: 10px; padding: 2px 6px; border-radius: 4px; margin-left: 5px; font-weight: bold; }
+        .status-ban { color: var(--danger); font-size: 12px; font-weight: bold; }
+
+        /* 訊息即時監聽管理預覽 */
+        .msg-preview-container { display: flex; flex-direction: column; gap: 20px; }
+        .channel-tab-bar { display: flex; gap: 5px; overflow-x: auto; background: #090c11; padding: 5px; border-radius: 8px; border: 1px solid #222; }
+        .chan-tab { padding: 8px 16px; background: transparent; color: #aaa; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; white-space: nowrap; transition: 0.2s; }
+        .chan-tab.active { background: var(--gold); color: #000; }
+        
+        .chat-flow-box { background: #090c11; border: 1px solid #222; border-radius: 8px; height: 400px; overflow-y: auto; padding: 15px; }
+        .admin-msg-row { display: flex; justify-content: space-between; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid #151b26; }
+        .msg-del-btn { background: transparent; color: #888; border: none; cursor: pointer; padding: 5px; font-size: 14px; width: auto; margin: 0; }
+        .msg-del-btn:hover { color: var(--danger); box-shadow: none; }
+
+        /* 彈窗 GUI */
+        .modal { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:9999; align-items:center; justify-content:center; backdrop-filter:blur(5px); }
+        .modal-content { background: var(--panel); border: 2px solid var(--cyan); width: 400px; padding: 25px; border-radius: 15px; position: relative; }
+        .close-modal { position: absolute; top: 15px; right: 15px; color: #fff; cursor: pointer; font-size: 20px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1><i class="fa-solid fa-crown"></i> FHeE T-OS 最高特權神權後台</h1>
+        <div id="time-display" style="color: #888; font-family: monospace;"></div>
+    </header>
+
+    <div class="stats-bar">
+        <div class="stat-card">
+            <div>總註冊帳戶數</div>
+            <div id="stat-users">0</div>
+        </div>
+        <div class="stat-card">
+            <div>官方認證帳戶 ✔</div>
+            <div id="stat-officials">0</div>
+        </div>
+        <div class="stat-card">
+            <div>💎 Premium 會員</div>
+            <div id="stat-premiums">0</div>
+        </div>
+        <div class="stat-card">
+            <div>當前停權帳戶</div>
+            <div id="stat-bans" style="color:var(--danger) !important;">0</div>
+        </div>
+    </div>
+
+    <div class="grid-main">
+        <div style="display: flex; flex-direction: column; gap: 20px;">
+            
+            <div class="card">
+                <h2><i class="fa-solid fa-user-plus"></i> 核心創立新帳戶</h2>
+                <label>使用者 UID (登入帳號)</label>
+                <input id="new-uid" placeholder="不可重複，例如: test1234">
+                <label>登入密碼</label>
+                <input id="new-pw" type="text" placeholder="設定密碼">
+                <label>用戶顯示名稱</label>
+                <input id="new-name" placeholder="例如: 王小明">
+                <label>身分權限標籤</label>
+                <select id="new-role">
+                    <option value="user">一般成員</option>
+                    <option value="official">官方帳戶 ✔ (手寫筆記特權身分)</option>
+                </select>
+                <button onclick="createNewUser()"><i class="fa-solid fa-plus"></i> 執行創立並寫入資料庫</button>
+            </div>
+
+            <div class="card">
+                <h2><i class="fa-solid fa-users-gear"></i> 所有註冊帳戶清單 (點擊可編輯修改)</h2>
+                <div class="user-list-box" id="user-list">
+                    <div style="color:#666; padding:10px; text-align:center;">正在讀取帳戶名單...</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2><i class="fa-solid fa-bars-progress"></i> 五大頻道管理 (大廳固定，其餘四個可改)</h2>
+                <label>頻道 1 (固定固定)</label>
+                <input value="全球大廳" disabled style="background:#1a1a1a; color:#666;">
+                <label>頻道 2 名稱</label>
+                <input id="ch-name-2">
+                <label>頻道 3 名稱</label>
+                <input id="ch-name-3">
+                <label>頻道 4 名稱</label>
+                <input id="ch-name-4">
+                <label>頻道 5 名稱</label>
+                <input id="ch-name-5">
+                <button onclick="updateChannels()" style="background:var(--gold); color:#000;"><i class="fa-solid fa-sync"></i> 發佈並同步新頻道名稱</button>
+            </div>
+        </div>
+        <div class="msg-preview-container">
+            
+            <div class="card" style="width: 100%;">
+                <h2><i class="fa-solid fa-comments"></i> 五大頻道即時訊息預覽與即時刪除 (最高保留100則)</h2>
+                <div class="channel-tab-bar">
+                    <div class="chan-tab active" onclick="switchMonitor('ch1', this)" id="tab-ch1">全球大廳</div>
+                    <div class="chan-tab" onclick="switchMonitor('ch2', this)" id="tab-ch2">頻道 2</div>
+                    <div class="chan-tab" onclick="switchMonitor('ch3', this)" id="tab-ch3">頻道 3</div>
+                    <div class="chan-tab" onclick="switchMonitor('ch4', this)" id="tab-ch4">頻道 4</div>
+                    <div class="chan-tab" onclick="switchMonitor('ch5', this)" id="tab-ch5">頻道 5</div>
+                </div>
+                <div style="margin: 10px 0; font-size: 12px; color: #888;" id="current-monitor-title">目前監聽：全球大廳</div>
+                <div class="chat-flow-box" id="admin-chat-flow">
+                    <div style="color:#666; text-align:center; padding-top:20px;">選擇上方頻道進行即時監聽管理</div>
+                </div>
+            </div>
+
+            <div class="card" style="width: 100%;">
+                <h2><i class="fa-solid fa-bullhorn"></i> 官機即時公告 (全系統強制彈窗)</h2>
+                <label>公告標題</label>
+                <input id="ann-title" placeholder="公告標題...">
+                <label>公告內容</label>
+                <textarea id="ann-content" rows="3" placeholder="公告細節內容..."></textarea>
+                <button onclick="sendAnn()" style="background:#a345ff; color:#fff;"><i class="fa-solid fa-paper-plane"></i> 發送全服公告彈窗</button>
+                <button onclick="clearAnn()" class="btn-danger">清除公告</button>
+            </div>
+
+        </div>
+    </div>
+
+    <div id="edit-modal" class="modal" onclick="closeEditModal()">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <span class="close-modal" onclick="closeEditModal()">&times;</span>
+            <h2 id="modal-user-title" style="color:var(--cyan); margin-bottom:15px;">修改使用者個資</h2>
+            
+            <input type="hidden" id="edit-target-uid">
+            
+            <label>修改密碼</label>
+            <input id="edit-pw" type="text">
+            
+            <label>修改顯示名稱 (全名)</label>
+            <input id="edit-name">
+            
+            <label>修改頭像網址 (URL / Base64)</label>
+            <input id="edit-pfp">
+            
+            <label>修改個人橫幅 (顏色代碼如 #23a559 或圖片網址)</label>
+            <input id="edit-banner">
+            
+            <label>修改個人自介 (手寫筆記對應欄位)</label>
+            <textarea id="edit-bio" rows="2"></textarea>
+            
+            <label>身分階級</label>
+            <select id="edit-role">
+                <option value="user">一般成員</option>
+                <option value="official">官方帳戶 ✔</option>
+            </select>
+
+            <label>💎 Premium 會員權限</label>
+            <select id="edit-premium">
+                <option value="false">關閉 (一般會員)</option>
+                <option value="true">開啟 (💎 Premium)</option>
+            </select>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:15px;">
+                <button onclick="saveUserEdit()"><i class="fa-solid fa-check"></i> 儲存修改</button>
+                <button id="ban-toggle-btn" class="btn-danger" onclick="toggleBan()">停用此帳號</button>
+            </div>
+            <button style="background:#444; color:#fff;" onclick="forceLogout()"><i class="fa-solid fa-right-from-bracket"></i> 強制登出此設備</button>
+        </div>
+    </div>
+
+    <script>
+        // FHeE Firebase 專案 Config 設定（已對接您的專案）
+        const firebaseConfig = {
+            apiKey: "AIzaSyCT5bxjkt2xzABRaNaDFyV1zKg5R_yKxzo",
+            authDomain: "fhee-e6867.firebaseapp.com",
+            projectId: "fhee-e6867",
+            storageBucket: "fhee-e6867.firebasestorage.app",
+            databaseURL: "https://fhee-e6867-default-rtdb.firebaseio.com",
+            messagingSenderId: "1054442416669",
+            appId: "1:1054442416669:web:60f1c44f5dba08d0c174f4",
+            measurementId: "G-VWRBQ1HC24"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        let currentChan = 'ch1';
+        let allUsersData = {};
+
+        // 顯示系統即時時間
+        setInterval(() => {
+            document.getElementById('time-display').innerText = new Date().toLocaleString();
+        }, 1000);
+
+        // --- 核心功能 1：創立新帳戶 ---
+        function createNewUser() {
+            const uid = document.getElementById('new-uid').value.trim().toLowerCase();
+            const pw = document.getElementById('new-pw').value.trim();
+            const name = document.getElementById('new-name').value.trim();
+            const role = document.getElementById('new-role').value;
+
+            if(!uid || !pw || !name) return alert("請完整填寫新帳密及姓名！");
+
+            db.ref(`users/${uid}`).get().then(snap => {
+                if(snap.exists()) {
+                    alert("該 UID 已被註冊，請換一個！");
+                } else {
+                    db.ref(`users/${uid}`).set({
+                        temp_pw: pw,
+                        full_name: name,
+                        role: role,
+                        premium: false,
+                        pfp: "https://www.w3schools.com/howto/img_avatar.png",
+                        banner: "#23a559",
+                        bio: "該用戶很懶，什麼都沒留下...",
+                        status: "正常"
+                    }).then(() => {
+                        alert(`帳戶 [${uid}] 創立成功！`);
+                        document.getElementById('new-uid').value = '';
+                        document.getElementById('new-pw').value = '';
+                        document.getElementById('new-name').value = '';
+                    });
+                }
+            });
+        }
+
+        // --- 核心功能 2：即時監聽數據與使用者清單 ---
+        db.ref('users').on('value', snap => {
+            const list = document.getElementById('user-list');
+            list.innerHTML = '';
+            allUsersData = snap.val() || {};
+
+            let total = 0, officials = 0, premiums = 0, bans = 0;
+
+            Object.keys(allUsersData).forEach(uid => {
+                const u = allUsersData[uid];
+                total++;
+                if(u.role === 'official') officials++;
+                if(u.premium === true) premiums++;
+                if(u.status === '停權') bans++;
+
+                const div = document.createElement('div');
+                div.className = 'user-item';
+                div.onclick = () => openEditModal(uid);
+
+                let badge = u.role === 'official' ? '<span class="badge-offi">官方 ✔</span>' : '';
+                if(u.premium === true) badge += '<span class="badge-prem">💎 Premium</span>';
+                const isBanned = u.status === '停權' ? '<span class="status-ban">[已停權]</span>' : '';
+
+                div.innerHTML = `
+                    <div class="user-info">
+                        <img class="user-pfp" src="${u.pfp}">
+                        <div>
+                            <strong style="color:#fff;">${u.full_name}</strong> 
+                            <span style="font-size:11px; color:#666; margin-left:5px;">@${uid}</span>
+                            ${badge}
+                        </div>
+                    </div>
+                    <div>${isBanned} <i class="fa-solid fa-chevron-right" style="color:#444; font-size:12px;"></i></div>
+                `;
+                list.appendChild(div);
+            });
+
+            // 更新儀表板即時數據
+            document.getElementById('stat-users').innerText = total;
+            document.getElementById('stat-officials').innerText = officials;
+            document.getElementById('stat-premiums').innerText = premiums;
+            document.getElementById('stat-bans').innerText = bans;
+        });
+
+        // --- 核心功能 3：打開修改帳號個資彈窗 ---
+        function openEditModal(uid) {
+            const u = allUsersData[uid];
+            if(!u) return;
+
+            document.getElementById('edit-target-uid').value = uid;
+            document.getElementById('modal-user-title').innerText = `管理用戶：@${uid}`;
+            document.getElementById('edit-pw').value = u.temp_pw || '';
+            document.getElementById('edit-name').value = u.full_name || '';
+            document.getElementById('edit-pfp').value = u.pfp || '';
+            document.getElementById('edit-banner').value = u.banner || '';
+            document.getElementById('edit-bio').value = u.bio || '';
+            document.getElementById('edit-role').value = u.role || 'user';
+            document.getElementById('edit-premium').value = u.premium ? "true" : "false";
+
+            const banBtn = document.getElementById('ban-toggle-btn');
+            if(u.status === '停權') {
+                banBtn.innerText = "恢復帳號正常";
+                banBtn.style.background = "#23a559";
+            } else {
+                banBtn.innerText = "立即停用帳號";
+                banBtn.style.background = "var(--danger)";
+            }
+
+            document.getElementById('edit-modal').style.display = 'flex';
+        }
+
+        function closeEditModal() {
+            document.getElementById('edit-modal').style.display = 'none';
+        }
+
+        // 儲存帳號編輯
+        function saveUserEdit() {
+            const uid = document.getElementById('edit-target-uid').value;
+            db.ref(`users/${uid}`).update({
+                temp_pw: document.getElementById('edit-pw').value,
+                full_name: document.getElementById('edit-name').value,
+                pfp: document.getElementById('edit-pfp').value,
+                banner: document.getElementById('edit-banner').value,
+                bio: document.getElementById('edit-bio').value,
+                role: document.getElementById('edit-role').value,
+                premium: document.getElementById('edit-premium').value === "true"
+            }).then(() => {
+                closeEditModal();
+                alert("個資修改同步成功！");
+            });
+        }
+
+        // 停權/恢復一鍵切換
+        function toggleBan() {
+            const uid = document.getElementById('edit-target-uid').value;
+            const currentStatus = allUsersData[uid].status;
+            const nextStatus = currentStatus === '停權' ? '正常' : '停權';
+
+            db.ref(`users/${uid}`).update({ status: nextStatus }).then(() => {
+                closeEditModal();
+                alert(`帳戶 [${uid}] 狀態已變更為：${nextStatus}`);
+            });
+        }
+
+        // 強制登出（使設備重新驗證）
+        function forceLogout() {
+            const uid = document.getElementById('edit-target-uid').value;
+            db.ref(`users/${uid}`).update({ force_logout_ts: Date.now() }).then(() => {
+                alert("已對該用戶發出強制登出指令！");
+            });
+        }
+
+        // --- 核心功能 4：同步獲取頻道設定名稱 ---
+        db.ref('channels_config').on('value', snap => {
+            if(snap.exists()) {
+                const data = snap.val();
+                document.getElementById('ch-name-2').value = data.ch2 || '';
+                document.getElementById('ch-name-3').value = data.ch3 || '';
+                document.getElementById('ch-name-4').value = data.ch4 || '';
+                document.getElementById('ch-name-5').value = data.ch5 || '';
+
+                // 即時渲染預覽的 Tab 名稱
+                document.getElementById('tab-ch2').innerText = data.ch2 || '頻道 2';
+                document.getElementById('tab-ch3').innerText = data.ch3 || '頻道 3';
+                document.getElementById('tab-ch4').innerText = data.ch4 || '頻道 4';
+                document.getElementById('tab-ch5').innerText = data.ch5 || '頻道 5';
+                
+                updateMonitorTitle();
+            }
+        });
+
+        function updateChannels() {
+            db.ref('channels_config').set({
+                ch1: "全球大廳",
+                ch2: document.getElementById('ch-name-2').value.trim() || "頻道 2",
+                ch3: document.getElementById('ch-name-3').value.trim() || "頻道 3",
+                ch4: document.getElementById('ch-name-4').value.trim() || "頻道 4",
+                ch5: document.getElementById('ch-name-5').value.trim() || "頻道 5"
+            }).then(() => alert("五大頻道名稱已即時向所有使用者發佈！"));
+        }
+
+        // --- 核心功能 5：即時訊息管理預覽與刪除 (最高保留100則) ---
+        function switchMonitor(chanKey, element) {
+            document.querySelectorAll('.chan-tab').forEach(t => t.classList.remove('active'));
+            element.classList.add('active');
+            currentChan = chanKey;
+            updateMonitorTitle();
+            listenChannelMessages();
+        }
+
+        function updateMonitorTitle() {
+            let tabName = document.getElementById(`tab-${currentChan}`).innerText;
+            document.getElementById('current-monitor-title').innerText = `目前監聽：${tabName} (${currentChan})`;
+        }
+
+        function listenChannelMessages() {
+            db.ref(`messages/${currentChan}`).off();
+            // 只監聽最新的 100 則訊息預覽
+            db.ref(`messages/${currentChan}`).limitToLast(100).on('value', snap => {
+                const box = document.getElementById('admin-chat-flow');
+                box.innerHTML = '';
+                
+                if(!snap.exists()) {
+                    box.innerHTML = `<div style="color:#444;text-align:center;padding-top:20px;">當前頻道尚無任何訊息</div>`;
+                    return;
+                }
+
+                snap.forEach(child => {
+                    const msgKey = child.key;
+                    const m = child.val();
+                    const time = new Date(m.ts).toLocaleTimeString();
+                    
+                    const row = document.createElement('div');
+                    row.className = 'admin-msg-row';
+                    
+                    let media = m.img ? `<br><img src="${m.img}" style="max-width:100px;border-radius:4px;margin-top:5px;border:1px solid #333;">` : '';
+
+                    row.innerHTML = `
+                        <div style="font-size:13px; max-width:85%;">
+                            <span style="color:var(--cyan); font-weight:bold;">${m.u}</span> 
+                            <span style="font-size:10px; color:#555;">(${time})</span>: 
+                            <span style="color:#fff; word-break:break-all;">${m.t || ''}</span>
+                            ${media}
+                        </div>
+                        <button class="msg-del-btn" onclick="deleteMessage('${msgKey}')" title="立即刪除此訊息">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    `;
+                    box.appendChild(row);
+                });
+                box.scrollTop = box.scrollHeight;
+            });
+        }
+
+        // 一鍵刪除不當發言
+        function deleteMessage(msgKey) {
+            if(confirm("確定要從雲端徹底抹除這條聊天訊息嗎？")) {
+                db.ref(`messages/${currentChan}/${msgKey}`).remove();
+            }
+        }
+
+        // 初始化監聽第一個頻道（全球大廳）
+        listenChannelMessages();
+
+        // --- 核心功能 6：發送公告 ---
+        function sendAnn() {
+            const title = document.getElementById('ann-title').value.trim();
+            const content = document.getElementById('ann-content').value.trim();
+            if(!title || !content) return alert("請填寫公告主題與內容！");
+
+            db.ref('system_announcement').set({
+                title: title,
+                content: content,
+                ts: Date.now()
+            }).then(() => alert("全服彈窗公告已即時發佈！"));
+        }
+
+        function clearAnn() {
+            db.ref('system_announcement').remove().then(() => alert("已撤除全服公告。"));
+        }
+    </script>
+</body>
+</html>
